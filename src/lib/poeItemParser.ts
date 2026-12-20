@@ -38,22 +38,17 @@ export function parsePoeItem(raw: string): ParsedPoeItem {
   const itemLevelMatch = raw.match(/Item Level:\\s*(\\d+)/i);
   const qualityMatch = raw.match(/Quality:\\s*\\+(\\d+)%/i);
   const requirements = lines.filter(line => /^(Requires|Requires Level|Requires Str|Requires Dex|Requires Int)/i.test(line));
-  const implicitMods: string[] = [];
-  const explicitMods: string[] = [];
-  let implicitSection = false;
-  let metadataEnded = false;
-
-  for (let index = rarityIndex + 3; index < lines.length; index++) {
-    const line = lines[index];
-    if (line === separator) { metadataEnded = true; continue; }
-    if (/^(Item Level:|Quality:|Sockets:|Armour:|Evasion Rating:|Energy Shield:|Physical Damage:|Elemental Damage:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Requirements:|Requires)/i.test(line)) continue;
-    if (/^(Unidentified|Corrupted|Mirrored|Fractured Item|Synthesised Item|Unmodifiable|Influenced)/i.test(line)) continue;
-    if (/^This is a Support Gem|^Right click to|^Place into an item socket/i.test(line)) continue;
-    if (/^--------$/.test(line)) { implicitSection = metadataEnded && !implicitSection; continue; }
-    if (!metadataEnded && index > rarityIndex + 2) continue;
-    if (implicitSection) implicitMods.push(line);
-    else explicitMods.push(line);
-  }
+  const sections = raw.split(/^-{8}$/m).map(section => section.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean));
+  const itemLevelSection = sections.findIndex(section => section.some(line => /^Item Level:/i.test(line)));
+  const modSections = itemLevelSection >= 0 ? sections.slice(itemLevelSection + 1) : sections.slice(1);
+  const cleanMods = (section: string[]) => section.filter(line =>
+    !/^(Item Level:|Quality:|Sockets:|Armour:|Evasion Rating:|Energy Shield:|Physical Damage:|Elemental Damage:|Critical Strike Chance:|Attacks per Second:|Weapon Range:|Requirements:|Requires)/i.test(line) &&
+    !/^(Unidentified|Corrupted|Mirrored|Fractured Item|Synthesised Item|Unmodifiable|Influenced)/i.test(line) &&
+    !/^This is a Support Gem|^Right click to|^Place into an item socket/i.test(line)
+  );
+  const nonEmptyModSections = modSections.map(cleanMods).filter(section => section.length > 0);
+  const explicitMods = nonEmptyModSections[0] ?? [];
+  const implicitMods = nonEmptyModSections.slice(1).flat();
 
   return {
     raw,
