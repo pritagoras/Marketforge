@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, safeStorage, shell } from "electron";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { getTradeCatalog, searchTrade, getTradeRuntimeStatus, type TradeGame } from "./trade";
 
 const isDev = !app.isPackaged;
 let mainWindow: BrowserWindow | null = null;
@@ -51,6 +52,22 @@ ipcMain.handle("secrets:save", async (_event, key: string, value: string) => {
 ipcMain.handle("secrets:status", async () => {
   const secrets = await readSecrets();
   return Object.keys(secrets);
+});
+ipcMain.handle("trade:catalog", async (_event, game: TradeGame) => {
+  if (game !== "poe1" && game !== "poe2") throw new Error("Juego no válido.");
+  return getTradeCatalog(game);
+});
+ipcMain.handle("trade:search", async (_event, args: Parameters<typeof searchTrade>[0]) => {
+  if (!args || (args.game !== "poe1" && args.game !== "poe2")) throw new Error("Parámetros de búsqueda no válidos.");
+  const secrets = await readSecrets();
+  return searchTrade(args, secrets.poeSession);
+});
+ipcMain.handle("trade:status", () => getTradeRuntimeStatus());
+ipcMain.handle("app:openExternal", async (_event, url: string) => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.hostname !== "www.pathofexile.com") throw new Error("Solo se permiten enlaces oficiales de Path of Exile.");
+  await shell.openExternal(url);
+  return true;
 });
 ipcMain.handle("app:version", () => app.getVersion());
 
