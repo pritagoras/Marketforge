@@ -11,8 +11,6 @@ export type ParsedPoeItem = {
   slot: string;
 };
 
-const separator = "--------";
-
 function classifySlot(base: string): string {
   const value = base.toLowerCase();
   if (/helmet|helm|hood|mask|crown|circlet|cap|hat/.test(value)) return "Casco";
