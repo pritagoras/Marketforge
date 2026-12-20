@@ -227,7 +227,7 @@ export async function searchTrade(args: {
   if (args.game === "poe2") delete query.filters?.type_filters;
   const endpoint = ORIGIN + apiPath(args.game) + searchPath + encodeURIComponent(args.league);
   const response = await request(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, sort: { price: "asc" } }) }, session);
-  const search = await response.json();
+  const search: any = await response.json();
   if (!search.id || !Array.isArray(search.result)) throw new Error("Trade devolvió una respuesta de búsqueda incompleta. No se mostrarán resultados inventados.");
   const ids: string[] = search.result.slice(0, 10);
   const listings: TradeListing[] = [];
