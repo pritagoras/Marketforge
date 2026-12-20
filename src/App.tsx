@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, ArrowUpRight, BarChart3, Bell, Bot, ChevronDown, CircleDot, Crosshair, Gem, LayoutDashboard, Search, Settings2, ShieldCheck, Swords, Wallet } from "lucide-react";
 import { parsePoeItem, type ParsedPoeItem } from "./lib/poeItemParser";
 import { createTradePlan, type TradeSearchPlan } from "./core/tradeSearchPlan";
@@ -19,7 +19,7 @@ function App() {
   const [connected, setConnected] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [session, setSession] = useState("");
-  const [version, setVersion] = useState("0.1.0");
+  const [version, setVersion] = useState("0.2.0");
   const [clipboardText, setClipboardText] = useState("");
   const [parseError, setParseError] = useState("");
   const [character, setCharacter] = useState<CharacterProfile>(() => createCharacter());
