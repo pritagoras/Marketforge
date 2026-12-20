@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Activity, ArrowUpRight, BarChart3, Bell, Bot, ChevronDown, CircleDot, Crosshair, Gem, LayoutDashboard, Search, Settings2, ShieldCheck, Swords, Wallet } from "lucide-react";
 import { parsePoeItem, type ParsedPoeItem } from "./lib/poeItemParser";
 import { createTradePlan, type TradeSearchPlan } from "./core/tradeSearchPlan";
@@ -19,13 +19,12 @@ function App() {
   const [connected, setConnected] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [session, setSession] = useState("");
-  const [version, setVersion] = useState("0.2.0");
+  const [version, setVersion] = useState("0.1.0");
   const [clipboardText, setClipboardText] = useState("");
   const [parseError, setParseError] = useState("");
   const [character, setCharacter] = useState<CharacterProfile>(() => createCharacter());
   const [activePlan, setActivePlan] = useState<TradeSearchPlan | null>(null);
   const [showProfile, setShowProfile] = useState(true);
-  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
@@ -35,7 +34,6 @@ function App() {
         if (parsed && parsed.equipment && parsed.game) setCharacter(parsed);
       }
     } catch { setNotice("No se pudo leer el personaje guardado. Se inició un perfil nuevo."); }
-    setHydrated(true);
     if (window.marketforge) {
       void window.marketforge.secretStatus().then(setConnected);
       void window.marketforge.version().then(setVersion);
@@ -43,8 +41,8 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(character));
-  }, [character, hydrated]);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(character));
+  }, [character]);
 
   async function saveSession() {
     if (!window.marketforge) { setNotice("La gestión segura de credenciales está disponible en la versión de escritorio."); return; }
@@ -62,7 +60,7 @@ function App() {
       const item = parsePoeItem(clipboardText);
       const slot = chooseSlot(item, character.equipment);
       if (!slot) throw new Error("No se pudo identificar una ranura compatible. El objeto no se importó.");
-      if (character.equipment[slot] && !window.confirm("La ranura ya está ocupada. ¿Querés reemplazar el objeto actual?")) return;\n      setCharacter(current => ({ ...current, equipment: { ...current.equipment, [slot]: item } }));
+      setCharacter(current => ({ ...current, equipment: { ...current.equipment, [slot]: item } }));
       setClipboardText("");
       setParseError("");
       setNotice(item.name + " se asignó a " + EQUIPMENT_SLOTS.find(entry => entry.id === slot)?.label + ".");

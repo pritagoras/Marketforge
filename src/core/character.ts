@@ -1,4 +1,4 @@
-import type { ParsedPoeItem } from "../../lib/poeItemParser";
+import type { ParsedPoeItem } from "../lib/poeItemParser";
 
 export type Game = "poe1" | "poe2";
 export type EquipmentSlot = "helmet" | "body" | "gloves" | "boots" | "belt" | "amulet" | "ring1" | "ring2" | "weapon1" | "weapon2" | "offhand" | "quiver";
