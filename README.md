@@ -4,14 +4,16 @@ Desktop app for Path of Exile market intelligence: character upgrade planning, m
 
 ## Current status
 
-**Foundation / character workspace stage (0.2.0).** Electron desktop shell, secure local credential storage, PoE item clipboard parser, persistent character profile and equipment slots, and a local Trade-search blueprint generator are implemented. The blueprint is an internal planning format only: it does not submit Trade requests or claim to be an official Trade query.
+**Upgrade search studio preview (0.3.0).** Electron desktop shell, secure local credential storage, PoE item clipboard parser, persistent character profile/equipment and a detailed Upgrade Finder search-plan preview are implemented.
+
+The Upgrade Finder currently shows the target slot/base, online status, budget cap, recognized item stats, heuristic roll thresholds, and a staged search strategy (strict, balanced or budget-oriented). Filters are visibly classified as required, preferred or optional, with an explanation and source for each one. This is a local preview only: it does not send Trade requests, return live listings, or claim to use official mod IDs.
 
 ## Security: secrets never belong in Git
 
 - Never commit `.env` files, API keys, POESESSID cookies, tokens, or account credentials.
 - `.gitignore` excludes environment files and local build output.
 - Desktop credentials are stored in the operating system user-data directory using Electron `safeStorage`.
-- Character profile and imported equipment are stored in the local application browser storage on this device.
+- Character profile and imported equipment are stored in local application storage on this device.
 - POESESSID is sensitive session material. Do not paste it into issues, chat, logs, screenshots or AI prompts.
 - AI provider keys must use the local encrypted storage pattern. They must not be exposed to the renderer or sent to unrelated services.
 
@@ -20,7 +22,7 @@ Desktop app for Path of Exile market intelligence: character upgrade planning, m
 - Electron desktop shell with context isolation and sandbox enabled.
 - React + TypeScript + Vite renderer.
 - Local-only credential vault via Electron safeStorage.
-- Local character/equipment model and deterministic Trade-search blueprint.
+- Local character/equipment model and deterministic search-plan preview.
 
 ## Development
 
@@ -37,7 +39,7 @@ npm run desktop:build
 
 - `src/lib/poeItemParser.ts`: clipboard item parser.
 - `src/core/character.ts`: saved character profile and equipment slots.
-- `src/core/tradeSearchPlan.ts`: deterministic internal search blueprint.
-- Next: official Trade adapter and mod-ID normalization, adaptive rate-limit-aware scheduler, result parser, roll/value scoring, Path of Building integration, AI strategy providers.
+- `src/core/tradeSearchPlan.ts`: local filter planner, staged thresholds and filter explanations.
+- Next: validate game-specific Trade query schemas and stat IDs, implement a rate-limit-aware adapter, parse listings, compare candidate rolls and prices, then add AI strategy providers.
 
-The scheduler must obey the limits and retry guidance actually returned by Trade. It must not attempt to bypass rate limits. Search plans remain local until an official adapter is implemented and tested.
+The planner currently uses transparent local heuristics and does not invent Trade stat IDs. Before any live integration, query fields and mod IDs must be validated against current game-specific Trade data. The scheduler must obey rate limits and server retry guidance; it must not attempt to bypass them.
