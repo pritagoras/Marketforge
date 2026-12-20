@@ -63,8 +63,13 @@ async function request(url: string, init: RequestInit = {}, session?: string): P
     if (wait > 0) throw new Error("Trade indicó una pausa obligatoria de " + Math.ceil(wait / 1000) + " s. Esperá antes de volver a consultar.");
     const headers = new Headers(init.headers);
     headers.set("User-Agent", USER_AGENT);
-    headers.set("Accept", "application/json");
-    if (session) headers.set("Cookie", "POESESSID=" + session);
+    headers.set("Accept", "application/json, text/plain, */*");
+    headers.set("Origin", ORIGIN);
+    headers.set("X-Requested-With", "XMLHttpRequest");
+    if (session) {
+      const cookie = session.trim().replace(/^POESESSID=/i, "").replace(/^["']|["']$/g, "");
+      if (cookie) headers.set("Cookie", "POESESSID=" + cookie);
+    }
     const response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(25000) });
     const rate = rateFrom(response.headers);
     if (response.status === 429) {
