@@ -28,6 +28,9 @@ function App() {
   const [activeItem, setActiveItem] = useState<ParsedPoeItem | null>(null);
   const [searchMode, setSearchMode] = useState<SearchMode>("balanced");
   const [showProfile, setShowProfile] = useState(true);
+  const [tradeResult, setTradeResult] = useState<any>(null);
+  const [tradeLoading, setTradeLoading] = useState(false);
+  const [tradeError, setTradeError] = useState("");
 
   useEffect(() => {
     try {
@@ -88,6 +91,32 @@ function App() {
   function removeItem(slot: EquipmentSlot) {
     setCharacter(current => ({ ...current, equipment: { ...current.equipment, [slot]: null } }));
     if (activeSlot === slot) { setActiveSlot(null); setActiveItem(null); }
+  }
+
+  async function runTradeSearch() {
+    if (!activePlan || !activeItem || !window.marketforge) {
+      setTradeError("La búsqueda real requiere la versión de escritorio.");
+      return;
+    }
+    setTradeLoading(true);
+    setTradeError("");
+    setTradeResult(null);
+    try {
+      const result = await window.marketforge.searchTrade({
+        game: activePlan.game,
+        league: activePlan.league,
+        item: activeItem,
+        budget: activePlan.budget,
+        mode: searchMode,
+        phase: 0
+      });
+      setTradeResult(result);
+      setNotice("Trade devolvió " + result.total + " publicaciones; se muestran hasta " + result.listings.length + ".");
+    } catch (error) {
+      setTradeError(error instanceof Error ? error.message : "No se pudo completar la búsqueda de Trade.");
+    } finally {
+      setTradeLoading(false);
+    }
   }
 
   async function copyPlan() {
@@ -162,8 +191,13 @@ function App() {
             <div className="filter-table-head"><span>FILTRO / MOD</span><span>CONDICIÓN</span><span>PRIORIDAD</span></div>
             {phase.filters.map(filter=><div className="filter-row" key={filter.id}><div className="filter-name"><b>{filter.label}</b><small>{filter.explanation}</small></div><div className="filter-value"><strong>{filter.value}</strong><small>Origen: {filter.source}</small></div><div><span className={"filter-kind "+filter.kind}>{filter.kind==="required"?"OBLIGATORIO":filter.kind==="preferred"?"PREFERIDO":"OPCIONAL"}</span></div></div>)}
           </div></article>)}</div>
-          <div className="scanner-warning"><AlertTriangle size={17}/><div><b>Vista previa, todavía no es una búsqueda real</b><span>Los filtros semánticos se muestran para que puedas auditarlos. La normalización a IDs de mods y el envío a Trade todavía no están conectados; no se inventan IDs ni resultados.</span></div></div>
-          <div className="scanner-footer"><span className="helper">El plan no realiza peticiones ni consume consultas de Trade.</span><button className="primary" onClick={()=>void copyPlan()}><Copy size={14}/> Copiar configuración JSON</button></div>
+          <div className="scanner-warning"><AlertTriangle size={17}/><div><b>La búsqueda usa coincidencias verificadas</b><span>Los mods que no se puedan asociar de forma inequívoca a un ID del catálogo se omiten y se detallan en el resultado. La búsqueda consulta Trade al pulsar el botón; no hay escaneo automático.</span></div></div>
+          <div className="scanner-footer"><span className="helper">Una consulta manual por búsqueda. Se respetan las pausas indicadas por Trade.</span><div className="import-actions"><button className="secondary" onClick={()=>void copyPlan()}><Copy size={14}/> Copiar plan</button><button className="primary" disabled={tradeLoading || !activePlan.league.trim()} onClick={()=>void runTradeSearch()}>{tradeLoading ? "Consultando Trade…" : "Buscar en Trade"} <ArrowUpRight size={14}/></button></div></div>
+          {tradeError && <div className="scanner-warning"><AlertTriangle size={17}/><div><b>No se pudo completar la búsqueda</b><span>{tradeError}</span></div></div>}
+          {tradeResult && <section className="phase-card"><div className="phase-heading"><div><h3>Resultados de Trade</h3><p>{tradeResult.total} publicaciones encontradas · {tradeResult.listings.length} cargadas</p></div><button className="text-button" onClick={()=>void window.marketforge?.openExternal(tradeResult.tradeUrl)}>Abrir en Trade <ArrowUpRight size={14}/></button></div>
+            {tradeResult.skippedMods.length > 0 && <p className="helper">Mods omitidos por falta de equivalencia inequívoca: {tradeResult.skippedMods.join(" · ")}</p>}
+            <div className="filter-table">{tradeResult.listings.map((listing:any)=><div className="filter-row" key={listing.id}><div className="filter-name"><b>{listing.name || listing.baseType}</b><small>{listing.baseType} · {listing.seller} {listing.online ? "· Online" : ""}</small><small>{listing.mods.slice(0,4).join(" · ")}</small></div><div className="filter-value"><strong>{listing.price ? listing.price.amount + " " + listing.price.currency : "Sin precio"}</strong><small>{listing.itemLevel ? "iLvl " + listing.itemLevel : ""}</small></div><div><button className="text-button" onClick={()=>void window.marketforge?.openExternal(tradeResult.tradeUrl)}>Ver publicación</button></div></div>)}</div>
+          </section>}
           <div className="plan-warnings">{activePlan.warnings.map((warning,index)=><p key={index}>• {warning}</p>)}</div>
         </section>}
       </div>}

@@ -35,25 +35,45 @@ let nextAllowedAt = 0;
 let requestQueue = Promise.resolve();
 
 function apiPath(game: TradeGame) { return game === "poe2" ? "/api/trade2" : "/api/trade"; }
+function retryAfterSeconds(headers: Headers): number | null {
+  const raw = headers.get("retry-after");
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds > 0) return seconds;
+  const date = Date.parse(raw);
+  return Number.isFinite(date) && date > Date.now() ? Math.ceil((date - Date.now()) / 1000) : null;
+}
 function rateFrom(headers: Headers): TradeRateState {
-  const retry = Number(headers.get("retry-after"));
+  const policy = headers.get("x-rate-limit-policy");
+  const rules = (headers.get("x-rate-limit-rules") ?? "").split(",").map(value => value.trim()).filter(Boolean);
+  const states = rules.map(rule => {
+    const value = headers.get("x-rate-limit-" + rule + "-state");
+    return value ? rule + "=" + value : null;
+  }).filter(Boolean);
+  const retry = retryAfterSeconds(headers);
   lastRateState = {
-    policy: headers.get("x-rate-limit-policy"),
-    state: headers.get("x-rate-limit-state"),
-    retryAfterSeconds: Number.isFinite(retry) && retry > 0 ? retry : null,
+    policy,
+    state: states.length ? states.join("; ") : headers.get("x-rate-limit-state"),
+    retryAfterSeconds: retry,
     observedAt: new Date().toISOString()
   };
-  if (lastRateState.retryAfterSeconds) nextAllowedAt = Math.max(nextAllowedAt, Date.now() + lastRateState.retryAfterSeconds * 1000);
+  if (retry) nextAllowedAt = Math.max(nextAllowedAt, Date.now() + retry * 1000);
   return lastRateState;
 }
-function parseRateState(state: string | null): number {
-  if (!state) return 0;
+function rateLimitWaitMs(headers: Headers): number {
+  const rules = (headers.get("x-rate-limit-rules") ?? "").split(",").map(value => value.trim()).filter(Boolean);
   let waitMs = 0;
-  for (const entry of state.split(",")) {
-    const parts = entry.trim().split(":").map(Number);
-    if (parts.length < 3 || parts.some(value => !Number.isFinite(value))) continue;
-    const [used, max, windowSeconds] = parts;
-    if (used >= max) waitMs = Math.max(waitMs, windowSeconds * 1000);
+  for (const rule of rules) {
+    const limits = (headers.get("x-rate-limit-" + rule) ?? "").split(",").map(value => value.trim());
+    const states = (headers.get("x-rate-limit-" + rule + "-state") ?? "").split(",").map(value => value.trim());
+    for (let index = 0; index < Math.min(limits.length, states.length); index++) {
+      const limit = limits[index].split(":").map(Number);
+      const state = states[index].split(":").map(Number);
+      if (limit.length < 3 || state.length < 2 || [...limit, ...state].some(value => !Number.isFinite(value))) continue;
+      const [maximum, , restrictionSeconds] = limit;
+      const [used] = state;
+      if (used >= maximum && restrictionSeconds > 0) waitMs = Math.max(waitMs, restrictionSeconds * 1000);
+    }
   }
   return waitMs;
 }
@@ -73,7 +93,7 @@ async function request(url: string, init: RequestInit = {}, session?: string): P
     const response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(25000) });
     const rate = rateFrom(response.headers);
     if (response.status === 429) {
-      const retry = rate.retryAfterSeconds ?? Math.max(5, Math.ceil(parseRateState(rate.state) / 1000));
+      const retry = rate.retryAfterSeconds ?? Math.max(5, Math.ceil(rateLimitWaitMs(response.headers) / 1000));
       nextAllowedAt = Math.max(nextAllowedAt, Date.now() + retry * 1000);
       throw new Error("Trade respondió HTTP 429 (límite de consultas). Marketforge pausó nuevas peticiones durante " + retry + " s. No se reintentó automáticamente.");
     }
@@ -81,7 +101,7 @@ async function request(url: string, init: RequestInit = {}, session?: string): P
       const body = (await response.text()).slice(0, 350);
       throw new Error("Trade respondió HTTP " + response.status + (body ? ": " + body : ""));
     }
-    const policyWait = parseRateState(rate.state);
+    const policyWait = rateLimitWaitMs(response.headers);
     if (policyWait > 0) nextAllowedAt = Math.max(nextAllowedAt, Date.now() + policyWait);
     return response;
   };
@@ -202,7 +222,10 @@ export async function searchTrade(args: {
     filterGroups.trade_filters.filters.price = { max: args.budget.amount, ...(currency ? { option: currency } : {}) };
   }
   if (Object.keys(filterGroups.trade_filters.filters).length || Object.keys(filterGroups.type_filters.filters).length) query.filters = filterGroups;
-  const endpoint = ORIGIN + apiPath(args.game) + "/search/" + encodeURIComponent(args.league);
+  const searchPath = args.game === "poe2" ? "/search/poe2/" : "/search/";
+  if (args.game === "poe2" && args.item.rarity === "Unique" && args.item.name) query.name = args.item.name;
+  if (args.game === "poe2") delete query.filters?.type_filters;
+  const endpoint = ORIGIN + apiPath(args.game) + searchPath + encodeURIComponent(args.league);
   const response = await request(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, sort: { price: "asc" } }) }, session);
   const search = await response.json();
   if (!search.id || !Array.isArray(search.result)) throw new Error("Trade devolvió una respuesta de búsqueda incompleta. No se mostrarán resultados inventados.");

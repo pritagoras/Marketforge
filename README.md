@@ -4,9 +4,9 @@ Desktop app for Path of Exile market intelligence: character upgrade planning, m
 
 ## Current status
 
-**Upgrade search studio preview (0.3.0).** Electron desktop shell, secure local credential storage, PoE item clipboard parser, persistent character profile/equipment and a detailed Upgrade Finder search-plan preview are implemented.
+**Trade search integration in progress (0.3.1-dev).** The desktop shell stores POESESSID locally with Electron safeStorage. Upgrade Finder now has a manual Trade search action and renders returned listings, prices, sellers and skipped mods. Search results are not fabricated; an unsuccessful request is shown as an error.
 
-The Upgrade Finder currently shows the target slot/base, online status, budget cap, recognized item stats, heuristic roll thresholds, and a staged search strategy (strict, balanced or budget-oriented). Filters are visibly classified as required, preferred or optional, with an explanation and source for each one. This is a local preview only: it does not send Trade requests, return live listings, or claim to use official mod IDs.
+The adapter uses the PoE1 and PoE2 website Trade endpoints, caches public catalog data, fetches up to ten listings per search and observes rate-limit response headers. The website endpoints are not a stable public developer API and may change. POESESSID is a session cookie, not an account ID or OAuth client ID. Real end-to-end behavior still requires testing with the user's own session and current leagues.
 
 ## Security: secrets never belong in Git
 
@@ -40,6 +40,6 @@ npm run desktop:build
 - `src/lib/poeItemParser.ts`: clipboard item parser.
 - `src/core/character.ts`: saved character profile and equipment slots.
 - `src/core/tradeSearchPlan.ts`: local filter planner, staged thresholds and filter explanations.
-- Next: validate game-specific Trade query schemas and stat IDs, implement a rate-limit-aware adapter, parse listings, compare candidate rolls and prices, then add AI strategy providers.
+- Next: test live queries on both games, expand listing pagination and game-specific filter coverage, then add deterministic candidate scoring and AI strategy providers.
 
 The planner currently uses transparent local heuristics and does not invent Trade stat IDs. Before any live integration, query fields and mod IDs must be validated against current game-specific Trade data. The scheduler must obey rate limits and server retry guidance; it must not attempt to bypass them.
