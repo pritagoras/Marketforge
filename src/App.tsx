@@ -24,7 +24,8 @@ function App() {
   const [parseError, setParseError] = useState("");
   const [character, setCharacter] = useState<CharacterProfile>(() => createCharacter());
   const [activePlan, setActivePlan] = useState<TradeSearchPlan | null>(null);
-  const [showProfile, setShowProfile] = useState(true);\n  const [hydrated, setHydrated] = useState(false);
+  const [showProfile, setShowProfile] = useState(true);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
@@ -34,6 +35,7 @@ function App() {
         if (parsed && parsed.equipment && parsed.game) setCharacter(parsed);
       }
     } catch { setNotice("No se pudo leer el personaje guardado. Se inició un perfil nuevo."); }
+    setHydrated(true);
     if (window.marketforge) {
       void window.marketforge.secretStatus().then(setConnected);
       void window.marketforge.version().then(setVersion);
