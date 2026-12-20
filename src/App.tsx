@@ -24,7 +24,7 @@ function App() {
   const [parseError, setParseError] = useState("");
   const [character, setCharacter] = useState<CharacterProfile>(() => createCharacter());
   const [activePlan, setActivePlan] = useState<TradeSearchPlan | null>(null);
-  const [showProfile, setShowProfile] = useState(true);
+  const [showProfile, setShowProfile] = useState(true);\n  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
     try {
@@ -41,8 +41,8 @@ function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(character));
-  }, [character]);
+    if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(character));
+  }, [character, hydrated]);
 
   async function saveSession() {
     if (!window.marketforge) { setNotice("La gestión segura de credenciales está disponible en la versión de escritorio."); return; }
@@ -60,7 +60,7 @@ function App() {
       const item = parsePoeItem(clipboardText);
       const slot = chooseSlot(item, character.equipment);
       if (!slot) throw new Error("No se pudo identificar una ranura compatible. El objeto no se importó.");
-      setCharacter(current => ({ ...current, equipment: { ...current.equipment, [slot]: item } }));
+      if (character.equipment[slot] && !window.confirm("La ranura ya está ocupada. ¿Querés reemplazar el objeto actual?")) return;\n      setCharacter(current => ({ ...current, equipment: { ...current.equipment, [slot]: item } }));
       setClipboardText("");
       setParseError("");
       setNotice(item.name + " se asignó a " + EQUIPMENT_SLOTS.find(entry => entry.id === slot)?.label + ".");
