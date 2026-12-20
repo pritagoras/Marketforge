@@ -19,7 +19,7 @@ function App() {
   const [connected, setConnected] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [session, setSession] = useState("");
-  const [version, setVersion] = useState("0.1.0");
+  const [version, setVersion] = useState("0.3.0");
   const [clipboardText, setClipboardText] = useState("");
   const [parseError, setParseError] = useState("");
   const [character, setCharacter] = useState<CharacterProfile>(() => createCharacter());
