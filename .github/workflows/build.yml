@@ -17,12 +17,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
-      - name: Typecheck and build renderer + Electron
-        run: npm run build
-      - name: Package Windows installer
+      - name: Typecheck and package Windows installer
         run: npm run desktop:build
       - name: Upload installer
         uses: actions/upload-artifact@v4
