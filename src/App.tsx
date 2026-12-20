@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowUpRight, BarChart3, Bell, Bot, ChevronDown, CircleDot, Crosshair, Gem, LayoutDashboard, Search, Settings2, ShieldCheck, Swords, Wallet } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, Bell, Bot, Check, ChevronDown, CircleDot, Crosshair, Gem, LayoutDashboard, Search, Settings2, ShieldCheck, Swords, Wallet, SlidersHorizontal, Target, Sparkles, Copy, AlertTriangle } from "lucide-react";
 import { parsePoeItem, type ParsedPoeItem } from "./lib/poeItemParser";
-import { createTradePlan, type TradeSearchPlan } from "./core/tradeSearchPlan";
+import { createTradePlan, type SearchMode } from "./core/tradeSearchPlan";
 import { createCharacter, EQUIPMENT_SLOTS, type CharacterProfile, type EquipmentSlot, type Game } from "./core/character";
 
 type Section = "overview" | "upgrades" | "hunter" | "analytics" | "advisor" | "settings";
@@ -23,7 +23,10 @@ function App() {
   const [clipboardText, setClipboardText] = useState("");
   const [parseError, setParseError] = useState("");
   const [character, setCharacter] = useState<CharacterProfile>(() => createCharacter());
-  const [activePlan, setActivePlan] = useState<TradeSearchPlan | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [activeSlot, setActiveSlot] = useState<EquipmentSlot | null>(null);
+  const [activeItem, setActiveItem] = useState<ParsedPoeItem | null>(null);
+  const [searchMode, setSearchMode] = useState<SearchMode>("balanced");
   const [showProfile, setShowProfile] = useState(true);
 
   useEffect(() => {
@@ -34,6 +37,7 @@ function App() {
         if (parsed && parsed.equipment && parsed.game) setCharacter(parsed);
       }
     } catch { setNotice("No se pudo leer el personaje guardado. Se inició un perfil nuevo."); }
+    setHydrated(true);
     if (window.marketforge) {
       void window.marketforge.secretStatus().then(setConnected);
       void window.marketforge.version().then(setVersion);
@@ -41,8 +45,21 @@ function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(character));
-  }, [character]);
+    if (hydrated) localStorage.setItem(STORAGE_KEY, JSON.stringify(character));
+  }, [character, hydrated]);
+
+  const activePlan = useMemo(
+    () => activeSlot && activeItem ? createTradePlan(character, activeSlot, activeItem, searchMode) : null,
+    [character, activeSlot, activeItem, searchMode]
+  );
+  const filterCounts = useMemo(() => {
+    const filters = activePlan?.phases[0]?.filters ?? [];
+    return {
+      required: filters.filter(filter => filter.kind === "required").length,
+      preferred: filters.filter(filter => filter.kind === "preferred").length,
+      optional: filters.filter(filter => filter.kind === "optional").length
+    };
+  }, [activePlan]);
 
   async function saveSession() {
     if (!window.marketforge) { setNotice("La gestión segura de credenciales está disponible en la versión de escritorio."); return; }
@@ -60,6 +77,7 @@ function App() {
       const item = parsePoeItem(clipboardText);
       const slot = chooseSlot(item, character.equipment);
       if (!slot) throw new Error("No se pudo identificar una ranura compatible. El objeto no se importó.");
+      if (character.equipment[slot] && !window.confirm("La ranura ya está ocupada. ¿Querés reemplazar el objeto actual?")) return;
       setCharacter(current => ({ ...current, equipment: { ...current.equipment, [slot]: item } }));
       setClipboardText("");
       setParseError("");
@@ -69,7 +87,15 @@ function App() {
 
   function removeItem(slot: EquipmentSlot) {
     setCharacter(current => ({ ...current, equipment: { ...current.equipment, [slot]: null } }));
-    if (activePlan?.slot === slot) setActivePlan(null);
+    if (activeSlot === slot) { setActiveSlot(null); setActiveItem(null); }
+  }
+
+  async function copyPlan() {
+    if (!activePlan) return;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(activePlan, null, 2));
+      setNotice("Vista previa de filtros copiada como JSON.");
+    } catch { setNotice("No se pudo copiar la vista previa."); }
   }
 
   const equippedCount = Object.values(character.equipment).filter(Boolean).length;
@@ -83,7 +109,7 @@ function App() {
       <nav>{nav.map(item => <button key={item.id} className={section === item.id ? "nav-item active" : "nav-item"} onClick={() => setSection(item.id)}><item.icon size={17}/>{item.label}{item.id === "hunter" && <span className="soon">BETA</span>}</button>)}</nav>
       <div className="sidebar-bottom">
         <button className={section === "settings" ? "nav-item active" : "nav-item"} onClick={() => setSection("settings")}><Settings2 size={17}/>Configuración</button>
-        <div className="connection"><span className="dot muted"/><div><b>Market engine</b><small>Planificador local disponible</small></div></div>
+        <div className="connection"><span className="dot muted"/><div><b>Market engine</b><small>Planificador local · vista previa</small></div></div>
         <small className="version">Versión {version} · Desktop</small>
       </div>
     </aside>
@@ -91,7 +117,7 @@ function App() {
       <header className="topbar"><div className="crumb">MARKETFORGE <span>/</span> {title.toUpperCase()}</div><div className="top-actions"><button className="icon-button" aria-label="Notificaciones"><Bell size={17}/></button><div className="league"><CircleDot size={13}/> {gameLabel} <ChevronDown size={14}/></div></div></header>
       {section === "overview" && <div className="content">
         <div className="welcome"><div><div className="eyebrow"><span className="pulse"/> MARKET INTELLIGENCE WORKSPACE</div><h1>Encontrá tu próxima <em>mejora.</em></h1><p>Analizá tu equipamiento, explorá el mercado y detectá oportunidades sin tener el juego abierto.</p></div><div className="welcome-icon"><Gem size={54}/></div></div>
-        <div className="stat-grid"><Stat icon={<Activity/>} label="Objetos equipados" value={String(equippedCount)} detail="Guardados en este dispositivo"/><Stat icon={<Crosshair/>} label="Planes de búsqueda" value={activePlan ? "1" : "0"} detail="Criterios locales preparados"/><Stat icon={<Wallet/>} label="Presupuesto" value={character.budget ? character.budget + " " + character.currency : "Sin definir"} detail="Configurá tu personaje"/><Stat icon={<ShieldCheck/>} label="Conexión Trade" value={connected.includes("poeSession") ? "Credencial guardada" : "Sin configurar"} detail="Almacenamiento local cifrado"/></div>
+        <div className="stat-grid"><Stat icon={<Activity/>} label="Objetos equipados" value={String(equippedCount)} detail="Guardados en este dispositivo"/><Stat icon={<Crosshair/>} label="Planes de búsqueda" value={activePlan ? "1" : "0"} detail="Vista previa local"/><Stat icon={<Wallet/>} label="Presupuesto" value={character.budget ? character.budget + " " + character.currency : "Sin definir"} detail="Configurá tu personaje"/><Stat icon={<ShieldCheck/>} label="Conexión Trade" value={connected.includes("poeSession") ? "Credencial guardada" : "Sin configurar"} detail="Almacenamiento local cifrado"/></div>
         <div className="section-heading"><div><span className="eyebrow">MÓDULOS</span><h2>Tu centro de operaciones</h2></div><span className="muted-text">Seleccioná un módulo para comenzar</span></div>
         <div className="module-grid">
           <Module icon={<Swords/>} title="Upgrade Finder" desc="Pegá tu equipamiento y encontrá mejoras reales para tu build." onClick={() => setSection("upgrades")} tag="CORE"/>
@@ -102,10 +128,10 @@ function App() {
         <div className="notice"><ShieldCheck size={18}/><div><b>Privacidad primero</b><span>El personaje y el inventario se guardan localmente. Las credenciales se cifran en tu equipo y nunca se incluyen en el repositorio.</span></div></div>
       </div>}
       {section === "settings" && <div className="content narrow"><div className="page-title"><span className="eyebrow">PREFERENCIAS Y SEGURIDAD</span><h1>Configuración</h1><p>Las credenciales se almacenan localmente mediante cifrado del sistema operativo.</p></div><div className="panel"><h3>Path of Exile Trade</h3><label>POESESSID <span>Se guarda cifrada en este dispositivo</span></label><input type="password" value={session} onChange={e => setSession(e.target.value)} placeholder="Pegá tu POESESSID localmente"/><button className="primary" onClick={() => void saveSession()}>Guardar credencial</button><p className="helper">No pegues esta cookie en chats, issues ni archivos del proyecto. Si sospechás que se expuso, cerrá las sesiones de Path of Exile.</p><div className="saved">{connected.includes("poeSession") ? "● POESESSID guardada localmente" : "○ No hay POESESSID guardada"}</div></div>{notice && <div className="notice">{notice}</div>}<div className="panel"><h3>Proveedores de IA</h3><p className="muted-text">OpenAI, Gemini y Anthropic se configurarán en una próxima etapa. Sus claves también se guardarán cifradas localmente, nunca en archivos del repositorio.</p></div></div>}
-      {section === "upgrades" && <div className="content">
-        <div className="page-title"><span className="eyebrow">BUILD WORKSPACE</span><h1>Upgrade Finder</h1><p>Definí tu personaje y pegá objetos copiados del juego. El inventario se conserva al cerrar Marketforge.</p></div>
+      {section === "upgrades" && <div className="content upgrade-content">
+        <div className="page-title"><span className="eyebrow">BUILD WORKSPACE / MARKET SCANNER</span><h1>Upgrade Finder</h1><p>Prepará una búsqueda por ranura y revisá exactamente qué condiciones se usarían antes de consultar el mercado.</p></div>
         <div className="panel profile-panel">
-          <div className="panel-title-row"><div><h3>Perfil del personaje</h3><p className="muted-text">Estos datos contextualizan las búsquedas. Se guardan localmente.</p></div><button className="text-button" onClick={() => setShowProfile(value => !value)}>{showProfile ? "Ocultar" : "Editar perfil"}</button></div>
+          <div className="panel-title-row"><div><h3>Perfil del personaje</h3><p className="muted-text">Juego, liga, build y presupuesto contextualizan los filtros.</p></div><button className="text-button" onClick={() => setShowProfile(value => !value)}>{showProfile ? "Ocultar" : "Editar perfil"}</button></div>
           {showProfile && <div className="profile-grid">
             <label>Juego<select value={character.game} onChange={e => setCharacter(current => ({...current,game:e.target.value as Game}))}><option value="poe2">Path of Exile 2</option><option value="poe1">Path of Exile 1</option></select></label>
             <label>Liga<input value={character.league} onChange={e => setCharacter(current => ({...current,league:e.target.value}))} placeholder="Ej. Fate of the Vaal"/></label>
@@ -115,12 +141,33 @@ function App() {
             <label>Moneda<select value={character.currency} onChange={e => setCharacter(current => ({...current,currency:e.target.value}))}><option>Divine Orb</option><option>Exalted Orb</option><option>Chaos Orb</option><option>Mirror of Kalandra</option></select></label>
           </div>}
         </div>
-        <div className="panel import-panel"><h3>Importar objeto desde el juego</h3><p className="muted-text">Seleccioná el objeto en PoE, usá Ctrl+C y pegalo acá con Ctrl+V.</p><textarea className="item-input" value={clipboardText} onChange={event => setClipboardText(event.target.value)} onKeyDown={event => {if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {event.preventDefault();importItem();}}} placeholder={"Rarity: Rare\nDoom Shelter\nExpert Hexer's Robe\n--------\nItem Level: 82\n--------\n+ to maximum Life"} rows={8}/><div className="import-actions"><span className="helper">Ctrl + Enter para importar</span><button className="primary" onClick={importItem}>Importar y asignar ranura</button></div>{parseError && <p className="error-text">{parseError}</p>}</div>
-        <div className="section-heading"><div><span className="eyebrow">CHARACTER GEAR</span><h2>Equipamiento</h2></div><span className="muted-text">{equippedCount} / {EQUIPMENT_SLOTS.length} ranuras</span></div>
-        <div className="equipment-grid">{EQUIPMENT_SLOTS.map(slot => {const item=character.equipment[slot.id];return <article className={item ? "equipment-slot filled" : "equipment-slot"} key={slot.id}><div className="slot-top"><span>{slot.label}</span><span className="slot-state">{item ? "EQUIPADO" : "VACÍO"}</span></div>{item ? <><strong>{item.name}</strong><small>{item.baseType} · {item.rarity}{item.itemLevel !== null ? " · iLvl " + item.itemLevel : ""}</small><ul>{[...item.explicitMods,...item.implicitMods].slice(0,6).map((mod,index)=><li key={index}>{mod}</li>)}</ul><div className="slot-actions"><button className="text-button" onClick={() => setActivePlan(createTradePlan(character,slot.id,item))}>Preparar búsqueda</button><button className="remove-item" onClick={() => removeItem(slot.id)}>Quitar</button></div></> : <p>Importá un objeto compatible para esta ranura.</p>}</article>;})}</div>
-        {activePlan && <div className="panel plan-panel"><div className="panel-title-row"><div><span className="eyebrow">TRADE SEARCH BLUEPRINT</span><h3>Plan de búsqueda: {EQUIPMENT_SLOTS.find(slot=>slot.id===activePlan.slot)?.label}</h3></div><button className="text-button" onClick={()=>setActivePlan(null)}>Cerrar</button></div><p className="muted-text">Criterios iniciales derivados del objeto actual. Todavía no se envía ninguna consulta al Trade ni se usa POESESSID.</p><div className="plan-meta"><span>{activePlan.game.toUpperCase()}</span><span>{activePlan.league || "Liga sin definir"}</span><span>{activePlan.targetBase}</span></div><div className="plan-stats">{activePlan.desiredStats.map((stat,index)=><div key={index}><b>{stat.sourceText}</b><small>{stat.numericValues.length ? "Roll actual: " + stat.numericValues.join("–") + " · buscar igual o mejor" : "Modificador a conservar como criterio"}</small></div>)}</div><div className="import-actions"><span className="helper">Formato interno listo para conectar al adaptador oficial de Trade.</span><button className="primary" onClick={()=>void navigator.clipboard.writeText(JSON.stringify(activePlan,null,2)).then(()=>setNotice("Plan de búsqueda copiado como JSON."),()=>setNotice("No se pudo copiar el plan."))}>Copiar plan JSON</button></div></div>}
+        <div className="panel import-panel"><div className="panel-title-row"><div><h3>Importar objeto desde el juego</h3><p className="muted-text">Copiá un objeto con Ctrl+C en PoE y pegalo acá.</p></div><span className="mini-status"><span className="dot"/> PARSER LOCAL</span></div><textarea className="item-input" value={clipboardText} onChange={event => setClipboardText(event.target.value)} onKeyDown={event => {if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {event.preventDefault();importItem();}}} placeholder={"Rarity: Rare\nDoom Shelter\nExpert Hexer's Robe\n--------\nItem Level: 82\n--------\n+ to maximum Life"} rows={7}/><div className="import-actions"><span className="helper">Ctrl + Enter para importar · no se envía a ningún servicio</span><button className="primary" onClick={importItem}>Importar objeto <ArrowUpRight size={14}/></button></div>{parseError && <p className="error-text">{parseError}</p>}</div>
+        <div className="section-heading"><div><span className="eyebrow">CHARACTER GEAR</span><h2>Elegí qué ranura mejorar</h2></div><span className="muted-text">{equippedCount} / {EQUIPMENT_SLOTS.length} ranuras</span></div>
+        <div className="equipment-grid">{EQUIPMENT_SLOTS.map(slot => {const item=character.equipment[slot.id];const selected=activeSlot===slot.id;return <article className={item ? "equipment-slot filled" : "equipment-slot"} key={slot.id}><div className="slot-top"><span>{slot.label}</span><span className="slot-state">{item ? "EQUIPADO" : "VACÍO"}</span></div>{item ? <><strong>{item.name}</strong><small>{item.baseType} · {item.rarity}{item.itemLevel !== null ? " · iLvl " + item.itemLevel : ""}</small><ul>{[...item.explicitMods,...item.implicitMods].slice(0,5).map((mod,index)=><li key={index}>{mod}</li>)}</ul><div className="slot-actions"><button className={selected ? "text-button selected" : "text-button"} onClick={() => {setActiveSlot(slot.id);setActiveItem(item);}}> <Target size={13}/> {selected ? "Analizando" : "Analizar mejora"}</button><button className="remove-item" onClick={() => removeItem(slot.id)}>Quitar</button></div></> : <p>Importá un objeto compatible para esta ranura.</p>}</article>;})}</div>
+        {activePlan && <section className="scanner-workspace">
+          <div className="scanner-hero"><div><span className="eyebrow"><span className="pulse"/> SEARCH CONFIGURATION / PREVIEW</span><h2>Escáner de mejoras</h2><p>{activePlan.currentItem} <span>→</span> {EQUIPMENT_SLOTS.find(slot=>slot.id===activePlan.slot)?.label}</p></div><div className="scanner-icon"><SlidersHorizontal size={25}/></div></div>
+          <div className="scanner-summary">
+            <div><small>JUEGO / LIGA</small><b>{activePlan.game.toUpperCase()} · {activePlan.league || "Liga sin definir"}</b></div>
+            <div><small>BASE OBJETIVO</small><b>{activePlan.targetBase}</b></div>
+            <div><small>PRESUPUESTO MÁXIMO</small><b>{activePlan.budget.amount === null ? "Sin límite" : activePlan.budget.amount + " " + activePlan.budget.currency}</b></div>
+            <div><small>BUILD</small><b>{activePlan.build || "Sin especificar"}</b></div>
+          </div>
+          <div className="strategy-head"><div><span className="eyebrow">SEARCH STRATEGY</span><h3>¿Qué tan exigente debe ser la búsqueda?</h3><p>La estrategia cambia los mínimos de los mods para encontrar mejores coincidencias o ampliar alternativas.</p></div><div className="strategy-tabs">
+            <button className={searchMode==="strict"?"active":""} onClick={()=>setSearchMode("strict")}>Estricto</button>
+            <button className={searchMode==="balanced"?"active":""} onClick={()=>setSearchMode("balanced")}>Equilibrado</button>
+            <button className={searchMode==="budget"?"active":""} onClick={()=>setSearchMode("budget")}>Económico</button>
+          </div></div>
+          <div className="filter-counts"><Count icon={<ShieldCheck/>} label="Obligatorios" value={filterCounts.required}/><Count icon={<Target/>} label="Preferidos" value={filterCounts.preferred}/><Count icon={<Sparkles/>} label="Opcionales" value={filterCounts.optional}/></div>
+          <div className="phase-list">{activePlan.phases.map((phase,index)=><article className="phase-card" key={phase.id}><div className="phase-heading"><div className="phase-number">{String(index+1).padStart(2,"0")}</div><div><h3>{phase.title}</h3><p>{phase.description}</p></div><span className="phase-tolerance">{Math.round(phase.tolerance*100)}% roll</span></div><div className="filter-table">
+            <div className="filter-table-head"><span>FILTRO / MOD</span><span>CONDICIÓN</span><span>PRIORIDAD</span></div>
+            {phase.filters.map(filter=><div className="filter-row" key={filter.id}><div className="filter-name"><b>{filter.label}</b><small>{filter.explanation}</small></div><div className="filter-value"><strong>{filter.value}</strong><small>Origen: {filter.source}</small></div><div><span className={"filter-kind "+filter.kind}>{filter.kind==="required"?"OBLIGATORIO":filter.kind==="preferred"?"PREFERIDO":"OPCIONAL"}</span></div></div>)}
+          </div></article>)}</div>
+          <div className="scanner-warning"><AlertTriangle size={17}/><div><b>Vista previa, todavía no es una búsqueda real</b><span>Los filtros semánticos se muestran para que puedas auditarlos. La normalización a IDs de mods y el envío a Trade todavía no están conectados; no se inventan IDs ni resultados.</span></div></div>
+          <div className="scanner-footer"><span className="helper">El plan no realiza peticiones ni consume consultas de Trade.</span><button className="primary" onClick={()=>void copyPlan()}><Copy size={14}/> Copiar configuración JSON</button></div>
+          <div className="plan-warnings">{activePlan.warnings.map((warning,index)=><p key={index}>• {warning}</p>)}</div>
+        </section>}
       </div>}
-      {section !== "overview" && section !== "settings" && section !== "upgrades" && <div className="content"><div className="page-title"><span className="eyebrow">MARKETFORGE MODULE</span><h1>{title}</h1><p>{section === "hunter" ? "Monitoreo de mercado con límites de consulta y pausas adaptativas." : section === "analytics" ? "Comparación determinista de rolls, precios y valor relativo." : "La IA diseña estrategias; el motor local ejecuta y puntúa las búsquedas."}</p></div><div className="empty-state"><div className="empty-icon"><Search size={27}/></div><h2>Módulo en preparación</h2><p>El perfil del personaje, el inventario persistente y el generador de criterios ya están preparados. La conexión Trade y el motor de comparación todavía no están implementados.</p><button className="secondary" onClick={() => setSection("upgrades")}>Ir a Upgrade Finder <ArrowUpRight size={15}/></button></div></div>}
+      {section !== "overview" && section !== "settings" && section !== "upgrades" && <div className="content"><div className="page-title"><span className="eyebrow">MARKETFORGE MODULE</span><h1>{title}</h1><p>{section === "hunter" ? "Monitoreo de mercado con límites de consulta y pausas adaptativas." : section === "analytics" ? "Comparación determinista de rolls, precios y valor relativo." : "La IA diseña estrategias; el motor local ejecuta y puntúa las búsquedas."}</p></div><div className="empty-state"><div className="empty-icon"><Search size={27}/></div><h2>Módulo en preparación</h2><p>El perfil del personaje, el inventario persistente y el planificador visual de filtros ya están preparados. La conexión Trade y el motor de comparación todavía no están implementados.</p><button className="secondary" onClick={() => setSection("upgrades")}>Ir a Upgrade Finder <ArrowUpRight size={15}/></button></div></div>}
     </main>
     {notice && section !== "settings" && <div className="toast">{notice}<button onClick={()=>setNotice("")}>×</button></div>}
   </div>;
@@ -141,5 +188,6 @@ function chooseSlot(item: ParsedPoeItem, equipment: CharacterProfile["equipment"
 }
 
 function Stat({icon,label,value,detail}:{icon:React.ReactNode;label:string;value:string;detail:string}) { return <div className="stat-card"><div className="stat-top">{icon}<span>{label}</span></div><strong>{value}</strong><small>{detail}</small></div>; }
+function Count({icon,label,value}:{icon:React.ReactNode;label:string;value:number}) { return <div className="filter-count"><span>{icon}</span><div><b>{value}</b><small>{label}</small></div></div>; }
 function Module({icon,title,desc,onClick,tag}:{icon:React.ReactNode;title:string;desc:string;onClick:()=>void;tag:string}) { return <button className="module-card" onClick={onClick}><div className="module-top"><span className="module-icon">{icon}</span><span className="tag">{tag}</span></div><h3>{title}</h3><p>{desc}</p><span className="module-link">Abrir módulo <ArrowUpRight size={14}/></span></button>; }
 export default App;
