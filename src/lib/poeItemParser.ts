@@ -29,16 +29,16 @@ function classifySlot(base: string): string {
 }
 
 export function parsePoeItem(raw: string): ParsedPoeItem {
-  const lines = raw.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const rarityLine = lines.find(line => line.startsWith("Rarity:")) ?? "Rarity: Normal";
   const rarity = rarityLine.replace("Rarity:", "").trim();
   const rarityIndex = lines.indexOf(rarityLine);
   const name = lines[rarityIndex + 1] ?? "Objeto sin nombre";
   const baseType = lines[rarityIndex + 2] ?? name;
-  const itemLevelMatch = raw.match(/Item Level:\\s*(\\d+)/i);
-  const qualityMatch = raw.match(/Quality:\\s*\\+(\\d+)%/i);
+  const itemLevelMatch = raw.match(/Item Level:\s*(\d+)/i);
+  const qualityMatch = raw.match(/Quality:\s*\+(\d+)%/i);
   const requirements = lines.filter(line => /^(Requires|Requires Level|Requires Str|Requires Dex|Requires Int)/i.test(line));
-  const sections = raw.split(/^-{8}$/m).map(section => section.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean));
+  const sections = raw.split(/^-{8}$/m).map(section => section.split(/\r?\n/).map(line => line.trim()).filter(Boolean));
   const itemLevelSection = sections.findIndex(section => section.some(line => /^Item Level:/i.test(line)));
   const modSections = itemLevelSection >= 0 ? sections.slice(itemLevelSection + 1) : sections.slice(1);
   const cleanMods = (section: string[]) => section.filter(line =>
