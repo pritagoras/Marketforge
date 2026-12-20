@@ -64,7 +64,8 @@ function getRule(line: string): StatRule | undefined {
 }
 function threshold(values: number[], mode: SearchMode, tolerance: number): string {
   if (!values.length) return "Conservar el modificador; sin umbral numérico fiable";
-  const value = Math.max(...values);
+  if (values.length > 1) return "Comparar rango completo; sin umbral automático";
+  const value = values[0];
   if (mode === "strict") return "mínimo " + value;
   return "mínimo " + Math.max(1, Math.floor(value * tolerance));
 }
