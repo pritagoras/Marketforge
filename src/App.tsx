@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowUpRight, BarChart3, Bell, Bot, Check, ChevronDown, CircleDot, Crosshair, Gem, LayoutDashboard, Search, Settings2, ShieldCheck, Swords, Wallet, SlidersHorizontal, Target, Sparkles, Copy, AlertTriangle } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, Bell, Bot, ChevronDown, CircleDot, Crosshair, Gem, LayoutDashboard, Search, Settings2, ShieldCheck, Swords, Wallet, SlidersHorizontal, Target, Sparkles, Copy, AlertTriangle } from "lucide-react";
 import { parsePoeItem, type ParsedPoeItem } from "./lib/poeItemParser";
 import { createTradePlan, type SearchMode } from "./core/tradeSearchPlan";
 import { createCharacter, EQUIPMENT_SLOTS, type CharacterProfile, type EquipmentSlot, type Game } from "./core/character";
